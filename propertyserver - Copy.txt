@@ -1,0 +1,231 @@
+import { firestore, storage, auth } from './firebase';
+
+class PropertyService {
+  // Add new property listing
+  static async addProperty(propertyData, images) {
+    try {
+      const user = auth().currentUser;
+      if (!user) throw new Error('User not authenticated');
+
+      // Upload images first
+      const imageUrls = await this.uploadImages(images, user.uid);
+
+      // Create property document
+      const propertyRef = await firestore().collection('properties').add({
+        ...propertyData,
+        images: imageUrls,
+        ownerId: user.uid,
+        ownerName: user.displayName || user.email,
+        ownerPhone: user.phoneNumber,
+        createdAt: firestore.FieldValue.serverTimestamp(),
+        updatedAt: firestore.FieldValue.serverTimestamp(),
+        status: 'available',
+        rating: 0,
+        totalReviews: 0,
+        views: 0,
+      });
+
+      return propertyRef.id;
+    } catch (error) {
+      console.error('Error adding property:', error);
+      throw error;
+    }
+  }
+
+  // Upload images to Firebase Storage
+  static async uploadImages(images, userId) {
+    const uploadPromises = images.map(async (image, index) => {
+      const imageName = `${userId}_${Date.now()}_${index}.jpg`;
+      const reference = storage().ref(`properties/${imageName}`);
+
+      // Convert image to blob if needed
+      const response = await fetch(image.uri);
+      const blob = await response.blob();
+
+      await reference.put(blob);
+      return await reference.getDownloadURL();
+    });
+
+    return await Promise.all(uploadPromises);
+  }
+
+  // Get properties by location
+  static async getPropertiesByLocation(latitude, longitude, radius) {
+    try {
+      // This is a simplified implementation
+      // For production, use Geohash or Firebase Geoqueries extension
+      const snapshot = await firestore()
+        .collection('properties')
+        .where('status', '==', 'available')
+        .limit(100)
+        .get();
+
+      const properties = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data(),
+      }));
+
+      // Filter by distance (simplified - in production use proper geoqueries)
+      return properties.filter(property => {
+        const distance = this.calculateDistance(
+          latitude,
+          longitude,
+          property.location.latitude,
+          property.location.longitude
+        );
+        return distance <= radius;
+      });
+    } catch (error) {
+      console.error('Error fetching properties:', error);
+      throw error;
+    }
+  }
+
+  // Calculate distance between two coordinates (Haversine formula)
+  static calculateDistance(lat1, lon1, lat2, lon2) {
+    const R = 6371; // Earth's radius in km
+    const dLat = (lat2 - lat1) * (Math.PI / 180);
+    const dLon = (lon2 - lon1) * (Math.PI / 180);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * (Math.PI / 180)) *
+        Math.cos(lat2 * (Math.PI / 180)) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+  }
+
+  // Book a property
+  static async bookProperty(propertyId, bookingData) {
+    try {
+      const user = auth().currentUser;
+      if (!user) throw new Error('User not authenticated');
+
+      const bookingRef = await firestore().collection('bookings').add({
+        ...bookingData,
+        propertyId,
+        userId: user.uid,
+        userName: user.displayName || user.email,
+        userPhone: user.phoneNumber,
+        status: 'pending',
+        createdAt: firestore.FieldValue.serverTimestamp(),
+        updatedAt: firestore.FieldValue.serverTimestamp(),
+      });
+
+      // Update property status
+      await firestore()
+        .collection('properties')
+        .doc(propertyId)
+        .update({
+          status: 'pending',
+          updatedAt: firestore.FieldValue.serverTimestamp(),
+        });
+
+      return bookingRef.id;
+    } catch (error) {
+      console.error('Error booking property:', error);
+      throw error;
+    }
+  }
+
+  // Add review
+  static async addReview(propertyId, reviewData) {
+    try {
+      const user = auth().currentUser;
+      if (!user) throw new Error('User not authenticated');
+
+      const reviewRef = await firestore()
+        .collection('properties')
+        .doc(propertyId)
+        .collection('reviews')
+        .add({
+          ...reviewData,
+          userId: user.uid,
+          userName: user.displayName || user.email,
+          createdAt: firestore.FieldValue.serverTimestamp(),
+        });
+
+      // Update property rating
+      await this.updatePropertyRating(propertyId);
+
+      return reviewRef.id;
+    } catch (error) {
+      console.error('Error adding review:', error);
+      throw error;
+    }
+  }
+
+  // Update property rating
+  static async updatePropertyRating(propertyId) {
+    try {
+      const reviewsSnapshot = await firestore()
+        .collection('properties')
+        .doc(propertyId)
+        .collection('reviews')
+        .get();
+
+      const reviews = reviewsSnapshot.docs.map(doc => doc.data());
+      const totalRating = reviews.reduce((sum, review) => sum + review.rating, 0);
+      const averageRating = totalRating / reviews.length;
+
+      await firestore()
+        .collection('properties')
+        .doc(propertyId)
+        .update({
+          rating: averageRating.toFixed(1),
+          totalReviews: reviews.length,
+          updatedAt: firestore.FieldValue.serverTimestamp(),
+        });
+    } catch (error) {
+      console.error('Error updating rating:', error);
+      throw error;
+    }
+  }
+
+  // Get user's bookings
+  static async getUserBookings() {
+    try {
+      const user = auth().currentUser;
+      if (!user) throw new Error('User not authenticated');
+
+      const snapshot = await firestore()
+        .collection('bookings')
+        .where('userId', '==', user.uid)
+        .orderBy('createdAt', 'desc')
+        .get();
+
+      return snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data(),
+      }));
+    } catch (error) {
+      console.error('Error fetching bookings:', error);
+      throw error;
+    }
+  }
+
+  // Get user's properties
+  static async getUserProperties() {
+    try {
+      const user = auth().currentUser;
+      if (!user) throw new Error('User not authenticated');
+
+      const snapshot = await firestore()
+        .collection('properties')
+        .where('ownerId', '==', user.uid)
+        .orderBy('createdAt', 'desc')
+        .get();
+
+      return snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data(),
+      }));
+    } catch (error) {
+      console.error('Error fetching user properties:', error);
+      throw error;
+    }
+  }
+}
+
+export default PropertyService;

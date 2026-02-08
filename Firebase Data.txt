@@ -1,0 +1,77 @@
+// Properties Collection
+properties: {
+  [propertyId]: {
+    title: "Comfortable PG for Students",
+    description: "Spacious rooms with all amenities...",
+    price: 12000,
+    type: "pg", // pg, flat, room, shared
+    gender: "co-living", // male, female, co-living
+    address: "123 Main Street, City",
+    location: {
+      latitude: 28.6139,
+      longitude: 77.2090,
+      geohash: "tdr1y"
+    },
+    amenities: ["Wi-Fi", "AC", "Food Included", "Laundry"],
+    bedrooms: 1,
+    bathrooms: 1,
+    area: 200, // sqft
+    images: ["url1", "url2"],
+    ownerId: "user123",
+    ownerName: "John Doe",
+    ownerPhone: "+911234567890",
+    rating: 4.5,
+    totalReviews: 24,
+    views: 156,
+    status: "available", // available, pending, booked
+    rules: ["No smoking", "No pets", "10 PM curfew"],
+    createdAt: timestamp,
+    updatedAt: timestamp
+  }
+}
+
+// Bookings Collection
+bookings: {
+  [bookingId]: {
+    propertyId: "property123",
+    propertyTitle: "Comfortable PG for Students",
+    userId: "user456",
+    userName: "Jane Smith",
+    userPhone: "+919876543210",
+    checkInDate: "2024-03-01",
+    checkOutDate: "2024-06-01",
+    duration: 3, // months
+    totalAmount: 36000,
+    advancePaid: 12000,
+    status: "pending", // pending, confirmed, cancelled, completed
+    notes: "I'm a student at nearby university",
+    createdAt: timestamp,
+    updatedAt: timestamp
+  }
+}
+
+// Users Collection
+users: {
+  [userId]: {
+    email: "user@example.com",
+    displayName: "John Doe",
+    phone: "+911234567890",
+    role: "user", // user, owner, admin
+    favorites: ["property123", "property456"],
+    createdAt: timestamp,
+    lastLogin: timestamp
+  }
+}
+
+// Reviews Subcollection
+properties/{propertyId}/reviews: {
+  [reviewId]: {
+    userId: "user456",
+    userName: "Jane Smith",
+    rating: 4,
+    comment: "Great place to stay!",
+    pros: ["Clean rooms", "Good food"],
+    cons: ["Limited parking"],
+    createdAt: timestamp
+  }
+}
